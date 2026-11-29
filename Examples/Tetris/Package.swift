@@ -7,7 +7,7 @@ import PackageDescription
 // NucleantUI's SkiaCanvasView, and the game is ticked by NucleantApplication's
 // DisplaySync.
 //
-// NucleantMotion is the enclosing checkout; the rest are their releases.
+// NucleantMotion is local (`../..`); the rest are their releases.
 let package = Package(
     name: "Tetris",
     platforms: [.macOS(.v14), .iOS(.v17)],
