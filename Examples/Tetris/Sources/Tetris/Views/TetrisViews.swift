@@ -124,16 +124,13 @@ struct TetrisOnScreenDisplay {
                 PiecePreview(type: info.phase == .gameOver ? nil : info.next, cell: layout.previewCell)
                     .position(x: layout.nextOrigin.x + box / 2, y: layout.nextOrigin.y + box / 2)
 
-                let statsTop = layout.nextOrigin.y + box + layout.cell * 1.2
-                let spacing = layout.valueFont * 2.5
-                let stats = [("SCORE", info.score), ("LEVEL", info.level), ("LINES", info.lines)]
-                ForEach(0..<stats.count) { index in
-                    Stat(label: stats[index].0, value: stats[index].1, layout: layout)
-                        .position(
-                            x: layout.nextOrigin.x + labelWidth / 2,
-                            y: statsTop + Double(index) * spacing + layout.valueFont
-                        )
+                // Under the next box, stacked: each as tall as its text is.
+                VStack(alignment: .leading, spacing: layout.valueFont * 0.7) {
+                    Stat(label: "SCORE", value: info.score, layout: layout)
+                    Stat(label: "LEVEL", value: info.level, layout: layout)
+                    Stat(label: "LINES", value: info.lines, layout: layout)
                 }
+                .offset(x: layout.nextOrigin.x, y: layout.nextOrigin.y + box + layout.cell * 1.2)
 
                 if let message {
                     Text(message)
