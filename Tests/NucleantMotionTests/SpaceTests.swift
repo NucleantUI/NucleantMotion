@@ -151,7 +151,7 @@ struct SpaceTests {
         handler.begin = { arbiter, _ in
             begins += 1
             // The handler's order of types: the box first.
-            #expect(arbiter.shapes.a === box.shape)
+            #expect(arbiter.shapes.a.refers(to: box.shape))
             return true
         }
         handler.postSolve = { arbiter, _ in
@@ -222,9 +222,9 @@ struct SpaceTests {
         var calls = 0
         space.addCollisionHandler(1, 2).begin = { arbiter, space in
             let shape = arbiter.shapes.a
-            // Twice for the same key: only once.
+            // Twice for the same key, its body: only once.
             for _ in 0..<2 {
-                space.addPostStepCallback(for: shape) { space in
+                space.addPostStepCallback(for: shape.body) { space in
                     calls += 1
                     space.remove(shape)
                     space.remove(shape.body)
@@ -247,39 +247,39 @@ struct SpaceTests {
         let circle = space.add(CircleShape(body: circleBody, radius: 10))
 
         let nearest = space.pointQueryNearest(SIMD2(50, 60), maxDistance: 20)
-        #expect(nearest?.shape === ball)
+        #expect(nearest?.shape == ball.reference)
         #expect(abs(nearest!.distance - 8) < 1e-9)
         #expect(space.pointQueryNearest(SIMD2(50, 90), maxDistance: 20) == nil)
 
         let ray = space.segmentQueryFirst(from: SIMD2(150, 0), to: SIMD2(250, 0))
-        #expect(ray?.shape === circle)
+        #expect(ray?.shape == circle.reference)
         #expect(abs(ray!.alpha - 0.4) < 1e-9)
 
         var found = 0
         space.pointQuery(SIMD2(100, 25), maxDistance: 200) { _ in found += 1 }
         #expect(found == 2)
 
-        var inBox: [CollisionShape<Double>] = []
+        var inBox: [ShapeReference<Double>] = []
         space.boundingBoxQuery(BoundingBox(left: 180, bottom: -20, right: 220, top: 20)) { inBox.append($0) }
-        #expect(inBox.count == 1 && inBox[0] === circle)
+        #expect(inBox == [circle.reference])
 
-        var along: [CollisionShape<Double>] = []
+        var along: [ShapeReference<Double>] = []
         space.segmentQuery(from: SIMD2(0, 0), to: SIMD2(300, 0)) { along.append($0.shape!) }
-        #expect(along.count == 1 && along[0] === circle)
-        var down: [CollisionShape<Double>] = []
+        #expect(along == [circle.reference])
+        var down: [ShapeReference<Double>] = []
         space.segmentQuery(from: SIMD2(50, 100), to: SIMD2(50, -100)) { down.append($0.shape!) }
-        #expect(down.count == 1 && down[0] === ball)
+        #expect(down == [ball.reference])
 
         let probeBody = Body<Double>(type: .kinematic)
         probeBody.position = SIMD2(205, 0)
         let probe = CircleShape(body: probeBody, radius: 3)
-        var touched: [CollisionShape<Double>] = []
+        var touched: [ShapeReference<Double>] = []
         let pushes = space.shapeQuery(probe) { shape, points in
             touched.append(shape)
             #expect(points.count == 1)
         }
         #expect(pushes)
-        #expect(touched.count == 1 && touched[0] === circle)
+        #expect(touched == [circle.reference])
 
         // Filtered out: nothing.
         #expect(space.pointQueryNearest(SIMD2(50, 60), maxDistance: 20, filter: .none) == nil)

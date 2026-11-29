@@ -9,7 +9,8 @@
 
 /// Keeps a point on each body at a fixed distance, like a rod between them
 /// pinned at both ends.
-public final class PinJoint<Value: MotionFloat>: Constraint<Value> {
+public final class PinJoint<Value: MotionFloat>: Constraint {
+    public var constraintState: ConstraintState<Value>
     @usableFromInline var anchorAValue: SIMD2<Value>
     @usableFromInline var anchorBValue: SIMD2<Value>
     @usableFromInline var dist: Value
@@ -31,7 +32,7 @@ public final class PinJoint<Value: MotionFloat>: Constraint<Value> {
         let p2 = b.base.transform.transformPoint(anchorB)
         dist = (p2 - p1).length
         assert(dist > 0, "You created a 0 length pin joint. A pivot joint will be much more stable.")
-        super.init(a.base, b.base)
+        constraintState = ConstraintState(a, b)
     }
 
     /// The point on body A, in its coordinates.
@@ -56,7 +57,7 @@ public final class PinJoint<Value: MotionFloat>: Constraint<Value> {
     }
 
     @inlinable
-    override func preStep(dt: Value) {
+    public func preStep(dt: Value) {
         let a = bodyA
         let b = bodyB
         r1 = a.transform.transformVector(anchorAValue - a.cog)
@@ -72,12 +73,12 @@ public final class PinJoint<Value: MotionFloat>: Constraint<Value> {
     }
 
     @inlinable
-    override func applyCachedImpulse(_ dtCoefficient: Value) {
+    public func applyCachedImpulse(_ dtCoefficient: Value) {
         applyImpulses(bodyA, bodyB, r1, r2, n * (jnAcc * dtCoefficient))
     }
 
     @inlinable
-    override func applyImpulse(dt: Value) {
+    public func applyImpulse(dt: Value) {
         let a = bodyA
         let b = bodyB
         let vrn = normalRelativeVelocity(a, b, r1, r2, n)
@@ -92,12 +93,13 @@ public final class PinJoint<Value: MotionFloat>: Constraint<Value> {
     }
 
     @inlinable
-    override var impulse: Value { Swift.abs(jnAcc) }
+    public var accumulatedImpulse: Value { Swift.abs(jnAcc) }
 }
 
 /// Keeps a point on each body between a minimum and a maximum distance
 /// apart, like a chain: slack inside the range, taut at its ends.
-public final class SlideJoint<Value: MotionFloat>: Constraint<Value> {
+public final class SlideJoint<Value: MotionFloat>: Constraint {
+    public var constraintState: ConstraintState<Value>
     @usableFromInline var anchorAValue: SIMD2<Value>
     @usableFromInline var anchorBValue: SIMD2<Value>
     @usableFromInline var minValue: Value
@@ -117,7 +119,7 @@ public final class SlideJoint<Value: MotionFloat>: Constraint<Value> {
         anchorBValue = anchorB
         minValue = min
         maxValue = max
-        super.init(a.base, b.base)
+        constraintState = ConstraintState(a, b)
     }
 
     @inlinable
@@ -147,7 +149,7 @@ public final class SlideJoint<Value: MotionFloat>: Constraint<Value> {
     }
 
     @inlinable
-    override func preStep(dt: Value) {
+    public func preStep(dt: Value) {
         let a = bodyA
         let b = bodyB
         r1 = a.transform.transformVector(anchorAValue - a.cog)
@@ -173,12 +175,12 @@ public final class SlideJoint<Value: MotionFloat>: Constraint<Value> {
     }
 
     @inlinable
-    override func applyCachedImpulse(_ dtCoefficient: Value) {
+    public func applyCachedImpulse(_ dtCoefficient: Value) {
         applyImpulses(bodyA, bodyB, r1, r2, n * (jnAcc * dtCoefficient))
     }
 
     @inlinable
-    override func applyImpulse(dt: Value) {
+    public func applyImpulse(dt: Value) {
         // Inside the range: nothing to do.
         if n == .zero { return }
         let a = bodyA
@@ -194,11 +196,12 @@ public final class SlideJoint<Value: MotionFloat>: Constraint<Value> {
     }
 
     @inlinable
-    override var impulse: Value { Swift.abs(jnAcc) }
+    public var accumulatedImpulse: Value { Swift.abs(jnAcc) }
 }
 
 /// Keeps a point on each body at the same place: a pin the two turn about.
-public final class PivotJoint<Value: MotionFloat>: Constraint<Value> {
+public final class PivotJoint<Value: MotionFloat>: Constraint {
+    public var constraintState: ConstraintState<Value>
     @usableFromInline var anchorAValue: SIMD2<Value>
     @usableFromInline var anchorBValue: SIMD2<Value>
     @usableFromInline var r1: SIMD2<Value> = .zero
@@ -214,7 +217,7 @@ public final class PivotJoint<Value: MotionFloat>: Constraint<Value> {
     where A.Value == Value, B.Value == Value {
         anchorAValue = anchorA
         anchorBValue = anchorB
-        super.init(a.base, b.base)
+        constraintState = ConstraintState(a, b)
     }
 
     /// Joins the two bodies at `pivot`, in world coordinates.
@@ -237,7 +240,7 @@ public final class PivotJoint<Value: MotionFloat>: Constraint<Value> {
     }
 
     @inlinable
-    override func preStep(dt: Value) {
+    public func preStep(dt: Value) {
         let a = bodyA
         let b = bodyB
         r1 = a.transform.transformVector(anchorAValue - a.cog)
@@ -250,12 +253,12 @@ public final class PivotJoint<Value: MotionFloat>: Constraint<Value> {
     }
 
     @inlinable
-    override func applyCachedImpulse(_ dtCoefficient: Value) {
+    public func applyCachedImpulse(_ dtCoefficient: Value) {
         applyImpulses(bodyA, bodyB, r1, r2, jAcc * dtCoefficient)
     }
 
     @inlinable
-    override func applyImpulse(dt: Value) {
+    public func applyImpulse(dt: Value) {
         let a = bodyA
         let b = bodyB
         let vr = relativeVelocity(a, b, r1, r2)
@@ -269,12 +272,13 @@ public final class PivotJoint<Value: MotionFloat>: Constraint<Value> {
     }
 
     @inlinable
-    override var impulse: Value { jAcc.length }
+    public var accumulatedImpulse: Value { jAcc.length }
 }
 
 /// Keeps a point on body B in a groove — a segment — on body A, free to
 /// slide along it and turn.
-public final class GrooveJoint<Value: MotionFloat>: Constraint<Value> {
+public final class GrooveJoint<Value: MotionFloat>: Constraint {
+    public var constraintState: ConstraintState<Value>
     @usableFromInline var grooveN: SIMD2<Value>
     @usableFromInline var grooveAValue: SIMD2<Value>
     @usableFromInline var grooveBValue: SIMD2<Value>
@@ -297,7 +301,7 @@ public final class GrooveJoint<Value: MotionFloat>: Constraint<Value> {
         grooveBValue = grooveB
         grooveN = (grooveB - grooveA).normalized.perp
         anchorBValue = anchorB
-        super.init(a.base, b.base)
+        constraintState = ConstraintState(a, b)
     }
 
     /// The groove's first end, on body A.
@@ -330,7 +334,7 @@ public final class GrooveJoint<Value: MotionFloat>: Constraint<Value> {
     }
 
     @inlinable
-    override func preStep(dt: Value) {
+    public func preStep(dt: Value) {
         let a = bodyA
         let b = bodyB
 
@@ -367,7 +371,7 @@ public final class GrooveJoint<Value: MotionFloat>: Constraint<Value> {
     }
 
     @inlinable
-    override func applyCachedImpulse(_ dtCoefficient: Value) {
+    public func applyCachedImpulse(_ dtCoefficient: Value) {
         applyImpulses(bodyA, bodyB, r1, r2, jAcc * dtCoefficient)
     }
 
@@ -381,7 +385,7 @@ public final class GrooveJoint<Value: MotionFloat>: Constraint<Value> {
     }
 
     @inlinable
-    override func applyImpulse(dt: Value) {
+    public func applyImpulse(dt: Value) {
         let a = bodyA
         let b = bodyB
         let vr = relativeVelocity(a, b, r1, r2)
@@ -395,5 +399,5 @@ public final class GrooveJoint<Value: MotionFloat>: Constraint<Value> {
     }
 
     @inlinable
-    override var impulse: Value { jAcc.length }
+    public var accumulatedImpulse: Value { jAcc.length }
 }

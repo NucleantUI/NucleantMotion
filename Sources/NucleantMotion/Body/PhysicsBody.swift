@@ -56,7 +56,7 @@ extension PhysicsBody {
     /// `shape` when it is given.
     @inlinable
     public func activateStatic<S: PhysicsShape>(touching shape: S) where S.Value == Value {
-        base.activateStatic(filter: shape.base)
+        base.activateStatic(filter: ShapeHandle(shape.base))
     }
 
     /// Wakes every body touching this static one.
@@ -282,11 +282,11 @@ extension PhysicsBody {
 
     /// The shapes on it that are in its space.
     @inlinable
-    public var shapes: [CollisionShape<Value>] { base.shapes }
+    public var shapes: [ShapeReference<Value>] { base.shapes }
 
     /// The constraints on it that are in its space.
     @inlinable
-    public var constraints: [Constraint<Value>] { base.constraints }
+    public var constraints: [ConstraintReference<Value>] { base.constraints.map(ConstraintReference.init) }
 
     /// Calls `body` with each arbiter — each contact with another shape —
     /// this body has from the last step, its shapes first in each.

@@ -8,7 +8,8 @@
 
 /// A spring between a point on each body, pulling them toward `restLength`
 /// apart, its motion damped.
-public final class DampedSpring<Value: MotionFloat>: Constraint<Value> {
+public final class DampedSpring<Value: MotionFloat>: Constraint {
+    public var constraintState: ConstraintState<Value>
     @usableFromInline var anchorAValue: SIMD2<Value>
     @usableFromInline var anchorBValue: SIMD2<Value>
     @usableFromInline var restLengthValue: Value
@@ -37,7 +38,7 @@ public final class DampedSpring<Value: MotionFloat>: Constraint<Value> {
         restLengthValue = restLength
         stiffnessValue = stiffness
         dampingValue = damping
-        super.init(a.base, b.base)
+        constraintState = ConstraintState(a, b)
     }
 
     @inlinable
@@ -82,7 +83,7 @@ public final class DampedSpring<Value: MotionFloat>: Constraint<Value> {
     }
 
     @inlinable
-    override func preStep(dt: Value) {
+    public func preStep(dt: Value) {
         let a = bodyA
         let b = bodyB
         r1 = a.transform.transformVector(anchorAValue - a.cog)
@@ -107,7 +108,7 @@ public final class DampedSpring<Value: MotionFloat>: Constraint<Value> {
     }
 
     @inlinable
-    override func applyImpulse(dt: Value) {
+    public func applyImpulse(dt: Value) {
         let a = bodyA
         let b = bodyB
         let vrn = normalRelativeVelocity(a, b, r1, r2, n)
@@ -122,12 +123,13 @@ public final class DampedSpring<Value: MotionFloat>: Constraint<Value> {
     }
 
     @inlinable
-    override var impulse: Value { jAcc }
+    public var accumulatedImpulse: Value { jAcc }
 }
 
 /// A spring turning body B relative to body A toward `restAngle`, its
 /// motion damped.
-public final class DampedRotarySpring<Value: MotionFloat>: Constraint<Value> {
+public final class DampedRotarySpring<Value: MotionFloat>: Constraint {
+    public var constraintState: ConstraintState<Value>
     @usableFromInline var restAngleValue: Value
     @usableFromInline var stiffnessValue: Value
     @usableFromInline var dampingValue: Value
@@ -146,7 +148,7 @@ public final class DampedRotarySpring<Value: MotionFloat>: Constraint<Value> {
         restAngleValue = restAngle
         stiffnessValue = stiffness
         dampingValue = damping
-        super.init(a.base, b.base)
+        constraintState = ConstraintState(a, b)
     }
 
     /// The relative angle it turns toward.
@@ -179,7 +181,7 @@ public final class DampedRotarySpring<Value: MotionFloat>: Constraint<Value> {
     }
 
     @inlinable
-    override func preStep(dt: Value) {
+    public func preStep(dt: Value) {
         let a = bodyA
         let b = bodyB
 
@@ -201,7 +203,7 @@ public final class DampedRotarySpring<Value: MotionFloat>: Constraint<Value> {
     }
 
     @inlinable
-    override func applyImpulse(dt: Value) {
+    public func applyImpulse(dt: Value) {
         let a = bodyA
         let b = bodyB
         let wrn = a.w - b.w
@@ -218,5 +220,5 @@ public final class DampedRotarySpring<Value: MotionFloat>: Constraint<Value> {
     }
 
     @inlinable
-    override var impulse: Value { jAcc }
+    public var accumulatedImpulse: Value { jAcc }
 }

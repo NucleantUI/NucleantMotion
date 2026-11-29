@@ -30,8 +30,8 @@ extension Space {
         dynamicBodies.append(body)
 
         for shape in body.shapes {
-            staticShapes.remove(shape)
-            dynamicShapes.insert(shape)
+            staticShapes.remove(shape.handle)
+            dynamicShapes.insert(shape.handle)
         }
 
         body.eachArbiter { arbiter in
@@ -62,8 +62,8 @@ extension Space {
         dynamicBodies.removeFirstIdentical(body)
 
         for shape in body.shapes {
-            dynamicShapes.remove(shape)
-            staticShapes.insert(shape)
+            dynamicShapes.remove(shape.handle)
+            staticShapes.insert(shape.handle)
         }
 
         body.eachArbiter { arbiter in
@@ -79,7 +79,7 @@ extension Space {
         for constraint in body.constraints {
             let bodyA = constraint.bodyA
             if body === bodyA || bodyA.bodyType == .static {
-                constraints.removeFirstIdentical(constraint)
+                constraints.swapRemoveFirst { $0.object == constraint.object }
             }
         }
     }
@@ -240,10 +240,10 @@ extension Body {
     /// Wakes the bodies touching this static one; only those touching
     /// `filter` when it is given.
     @inlinable
-    func activateStatic(filter: CollisionShape<Value>?) {
+    func activateStatic(filter: ShapeHandle<Value>?) {
         precondition(bodyType == .static, "activateStatic() called on a non-static body.")
         eachArbiter { arbiter in
-            if filter == nil || filter === arbiter.a || filter === arbiter.b {
+            if filter == nil || filter == arbiter.a || filter == arbiter.b {
                 (arbiter.bodyA === self ? arbiter.bodyB : arbiter.bodyA).activate()
             }
         }
@@ -266,7 +266,7 @@ extension Body {
         }
 
         for shape in shapes {
-            shape.cacheBB()
+            shape.handle.cacheBB()
         }
         space.deactivateBody(self)
 

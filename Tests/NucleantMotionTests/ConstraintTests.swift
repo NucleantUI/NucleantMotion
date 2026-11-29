@@ -197,8 +197,8 @@ struct ConstraintTests {
         let pin = space.add(PinJoint(space.staticBody, bob, anchorA: .zero, anchorB: .zero))
         var pre = 0
         var post = 0
-        pin.preSolve = { _, _ in pre += 1 }
-        pin.postSolve = { _, _ in post += 1 }
+        pin.preSolve = { _ in pre += 1 }
+        pin.postSolve = { _ in post += 1 }
         step(space, 10)
         #expect(pre == 10 && post == 10)
     }

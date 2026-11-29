@@ -14,7 +14,7 @@ private final class Crate: PhysicsBody {
 
 /// A shape of its own.
 private final class Hitbox: PhysicsShape {
-    let base: CollisionShape<Double>
+    let base: PolyShape<Double>
 
     init(on crate: Crate) {
         base = PolyShape(box: crate, width: 10, height: 10)
@@ -36,10 +36,33 @@ private final class Yard: PhysicsSpace {
 
 /// A joint of its own.
 private final class Tether: PhysicsConstraint {
-    let base: Constraint<Double>
+    let base: PinJoint<Double>
 
     init(_ a: Crate, _ b: Crate) {
         base = PinJoint(a, b, anchorA: .zero, anchorB: .zero)
+    }
+}
+
+/// A kind of joint of its own: holds body B's spin to body A's, using only
+/// the public body API.
+private final class SpinLock: Constraint {
+    typealias Value = Double
+    var constraintState: ConstraintState<Double>
+    var accumulatedImpulse: Double = 0
+
+    init(_ a: Body<Double>, _ b: Body<Double>) {
+        constraintState = ConstraintState(a, b)
+    }
+
+    func preStep(dt: Double) {
+        accumulatedImpulse = 0
+    }
+
+    func applyImpulse(dt: Double) {
+        let difference = bodyB.angularVelocity - bodyA.angularVelocity
+        guard difference != 0 else { return }
+        accumulatedImpulse += abs(difference) * bodyB.moment
+        bodyB.angularVelocity = bodyA.angularVelocity
     }
 }
 
@@ -74,6 +97,52 @@ struct ProtocolTests {
 
         lift(first)
         #expect(first.velocity.y > 9)
+    }
+
+    @Test func aConstraintKindOfYourOwnIsSolved() {
+        let space = Space<Double>()
+        let wheel = space.add(Body<Double>(mass: 1, moment: 10))
+        space.add(PivotJoint(space.staticBody, wheel, pivot: .zero))
+        let lock = space.add(SpinLock(space.staticBody, wheel))
+        wheel.angularVelocity = 5
+        space.step(1.0 / 60)
+        #expect(wheel.angularVelocity == 0)
+        #expect(lock.impulse == 50)
+
+        // Found by kind among the others.
+        var locks = 0
+        var pivots = 0
+        space.forEachConstraint { constraint in
+            if constraint.as(SpinLock.self) != nil { locks += 1 }
+            if constraint.as(PivotJoint<Double>.self) != nil { pivots += 1 }
+        }
+        #expect(locks == 1 && pivots == 1)
+        #expect(wheel.constraints.contains { $0.refers(to: lock) })
+
+        space.remove(lock)
+        wheel.angularVelocity = 5
+        space.step(1.0 / 60)
+        #expect(wheel.angularVelocity == 5)
+        #expect(wheel.constraints.count == 1)
+    }
+
+    @Test func shapesComeBackAsTheirKind() {
+        let space = Space<Double>()
+        let body = space.add(Body<Double>(mass: 1, moment: 1))
+        let circle = space.add(CircleShape(body: body, radius: 3))
+        let box = space.add(PolyShape(box: body, width: 4, height: 4))
+        var radii: [Double] = []
+        var vertexCounts: [Int] = []
+        space.forEachShape { shape in
+            switch shape {
+            case .circle(let circle): radii.append(circle.radius)
+            case .poly(let poly): vertexCounts.append(poly.count)
+            case .segment: Issue.record("No segment was added.")
+            }
+        }
+        #expect(radii == [3] && vertexCounts == [4])
+        #expect(Set(body.shapes) == [circle.reference, box.reference])
+        #expect(body.shapes.allSatisfy { $0.body === body })
     }
 
     @Test func floatAndDoubleSpacesRunTheSameScene() {

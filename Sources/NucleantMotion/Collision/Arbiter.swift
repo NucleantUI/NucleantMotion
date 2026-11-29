@@ -45,8 +45,8 @@ public final class Arbiter<Value: MotionFloat> {
     /// callback to its separate one.
     public var userData: UnsafeMutableRawPointer?
 
-    @usableFromInline unowned(unsafe) var a: CollisionShape<Value>
-    @usableFromInline unowned(unsafe) var b: CollisionShape<Value>
+    @usableFromInline var a: ShapeHandle<Value>
+    @usableFromInline var b: ShapeHandle<Value>
     @usableFromInline unowned(unsafe) var bodyA: Body<Value>
     @usableFromInline unowned(unsafe) var bodyB: Body<Value>
     @usableFromInline var threadA = ArbiterThread<Value>()
@@ -68,7 +68,7 @@ public final class Arbiter<Value: MotionFloat> {
     @usableFromInline var state = ArbiterState.firstCollision
 
     @inlinable
-    init(_ a: CollisionShape<Value>, _ b: CollisionShape<Value>, handler: CollisionHandler<Value>) {
+    init(_ a: ShapeHandle<Value>, _ b: ShapeHandle<Value>, handler: CollisionHandler<Value>) {
         self.a = a
         self.b = b
         self.bodyA = a.body
@@ -80,7 +80,7 @@ public final class Arbiter<Value: MotionFloat> {
 
     /// Ready for a new pair, out of the pool.
     @inlinable
-    func reset(_ a: CollisionShape<Value>, _ b: CollisionShape<Value>, handler: CollisionHandler<Value>) {
+    func reset(_ a: ShapeHandle<Value>, _ b: ShapeHandle<Value>, handler: CollisionHandler<Value>) {
         self.handler = handler
         handlerA = handler
         handlerB = handler
@@ -166,8 +166,8 @@ public final class Arbiter<Value: MotionFloat> {
         for i in 0..<info.count {
             var contact = info.contacts[i]
             // Absolute points made relative to the centers of gravity.
-            contact.r1 -= a.body.p
-            contact.r2 -= b.body.p
+            contact.r1 -= bodyA.p
+            contact.r2 -= bodyB.p
             contact.jnAcc = 0
             contact.jtAcc = 0
             for j in 0..<count {
@@ -185,14 +185,16 @@ public final class Arbiter<Value: MotionFloat> {
         count = info.count
         n = info.n
 
-        e = a.e * b.e
-        u = a.u * b.u
+        let materialA = a.material
+        let materialB = b.material
+        e = materialA.e * materialB.e
+        u = materialA.u * materialB.u
 
-        let surfaceVr = b.surfaceV - a.surfaceV
+        let surfaceVr = materialB.surfaceV - materialA.surfaceV
         self.surfaceVr = surfaceVr - info.n * surfaceVr.dot(info.n)
 
-        let typeA = a.collisionType
-        let typeB = b.collisionType
+        let typeA = materialA.collisionType
+        let typeB = materialB.collisionType
         let defaultHandler = space.defaultHandler
         let handler = space.lookupHandler(typeA, typeB) ?? defaultHandler
         self.handler = handler
@@ -347,15 +349,14 @@ public final class Arbiter<Value: MotionFloat> {
 
     /// The two shapes, in the order of the handler's types.
     @inlinable
-    public var shapes: (a: CollisionShape<Value>, b: CollisionShape<Value>) {
-        swapped ? (b, a) : (a, b)
+    public var shapes: (a: ShapeReference<Value>, b: ShapeReference<Value>) {
+        swapped ? (b.reference, a.reference) : (a.reference, b.reference)
     }
 
     /// The two bodies, in the same order as `shapes`.
     @inlinable
     public var bodies: (a: Body<Value>, b: Body<Value>) {
-        let shapes = self.shapes
-        return (shapes.a.body, shapes.b.body)
+        swapped ? (bodyB, bodyA) : (bodyA, bodyB)
     }
 
     /// The restitution of the contact: the shapes' elasticities multiplied.

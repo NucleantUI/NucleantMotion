@@ -47,11 +47,9 @@ struct MinkowskiPoint<Value: MotionFloat> {
 /// A shape kind GJK can search: its support point along a direction, and
 /// its point at an index from an earlier search.
 @usableFromInline
-protocol SupportShape: AnyObject {
-    associatedtype Value: MotionFloat
+protocol SupportShape: CollisionShape {
     func supportPoint(_ n: SIMD2<Value>) -> SupportPoint<Value>
     func shapePoint(_ index: Int) -> SupportPoint<Value>
-    var bb: BoundingBox<Value> { get }
 }
 
 extension CircleShape: SupportShape {
@@ -190,7 +188,7 @@ func supportEdge<Value: MotionFloat>(for poly: PolyShape<Value>, _ n: SIMD2<Valu
     let i0 = (i1 - 1 + count) % count
     let i2 = (i1 + 1) % count
     let planes = poly.planes
-    let hashid = UInt(bitPattern: poly.hashid)
+    let hashid = UInt(bitPattern: poly.shapeState.hashid)
     if n.dot(planes[i1].n) > n.dot(planes[i2].n) {
         return Edge(
             EdgePoint(planes[i0].v0, hashPair(hashid, UInt(i0))),
@@ -207,7 +205,7 @@ func supportEdge<Value: MotionFloat>(for poly: PolyShape<Value>, _ n: SIMD2<Valu
 
 @inlinable
 func supportEdge<Value: MotionFloat>(for segment: SegmentShape<Value>, _ n: SIMD2<Value>) -> Edge<Value> {
-    let hashid = UInt(bitPattern: segment.hashid)
+    let hashid = UInt(bitPattern: segment.shapeState.hashid)
     if segment.tn.dot(n) > 0 {
         return Edge(
             EdgePoint(segment.ta, hashPair(hashid, 0)),
@@ -412,7 +410,7 @@ func gjk<A: SupportShape, B: SupportShape>(_ context: SupportContext<A, B>, _ id
         v1 = MinkowskiPoint(context.shape1.shapePoint(Int((id >> 8) & 0xFF)), context.shape2.shapePoint(Int(id & 0xFF)))
     } else {
         // No last step: the axis between the bounding boxes' centers.
-        let axis = (context.shape1.bb.center - context.shape2.bb.center).perp
+        let axis = (context.shape1.shapeState.bb.center - context.shape2.shapeState.bb.center).perp
         v0 = context.support(axis)
         v1 = context.support(-axis)
     }
@@ -496,7 +494,7 @@ func circleToSegment<Value: MotionFloat>(_ circle: CircleShape<Value>, _ segment
     info.n = n
 
     // A hit on an end cap is dropped when a neighbor carries on from it.
-    let rotation = segment.body.transform.x
+    let rotation = segment.shapeState.body.transform.x
     if (closestT != 0 || n.dot(segment.aTangent.rotated(by: rotation)) >= 0)
         && (closestT != 1 || n.dot(segment.bTangent.rotated(by: rotation)) >= 0) {
         info.pushContact(center + n * circle.r, closest + n * -segment.r, hash: 0)
@@ -507,8 +505,8 @@ func circleToSegment<Value: MotionFloat>(_ circle: CircleShape<Value>, _ segment
 func segmentToSegment<Value: MotionFloat>(_ seg1: SegmentShape<Value>, _ seg2: SegmentShape<Value>, _ info: inout CollisionInfo<Value>) {
     let points = gjk(SupportContext(seg1, seg2), &info.id)
     let n = points.n
-    let rotation1 = seg1.body.transform.x
-    let rotation2 = seg2.body.transform.x
+    let rotation1 = seg1.shapeState.body.transform.x
+    let rotation2 = seg2.shapeState.body.transform.x
 
     // Close enough, and not on an end cap a neighbor carries on from.
     if points.d <= seg1.r + seg2.r
@@ -532,7 +530,7 @@ func polyToPoly<Value: MotionFloat>(_ poly1: PolyShape<Value>, _ poly2: PolyShap
 func segmentToPoly<Value: MotionFloat>(_ segment: SegmentShape<Value>, _ poly: PolyShape<Value>, _ info: inout CollisionInfo<Value>) {
     let points = gjk(SupportContext(segment, poly), &info.id)
     let n = points.n
-    let rotation = segment.body.transform.x
+    let rotation = segment.shapeState.body.transform.x
     if points.d - segment.r - poly.r <= 0
         && (points.a != segment.ta || n.dot(segment.aTangent.rotated(by: rotation)) <= 0)
         && (points.a != segment.tb || n.dot(segment.bTangent.rotated(by: rotation)) <= 0) {
@@ -554,25 +552,23 @@ func circleToPoly<Value: MotionFloat>(_ circle: CircleShape<Value>, _ poly: Poly
 /// are absolute points, and the info's shapes are in kind order, which may
 /// be `b` first.
 @inlinable
-func collide<Value: MotionFloat>(_ a: CollisionShape<Value>, _ b: CollisionShape<Value>, id: UInt32) -> CollisionInfo<Value> {
-    var info = a.kind.rawValue > b.kind.rawValue
+func collide<Value: MotionFloat>(_ a: ShapeHandle<Value>, _ b: ShapeHandle<Value>, id: UInt32) -> CollisionInfo<Value> {
+    var info = a.order > b.order
         ? CollisionInfo(a: b, b: a, id: id)
         : CollisionInfo(a: a, b: b, id: id)
-    let first = info.a
-    let second = info.b
-    switch (first.kind, second.kind) {
-    case (.circle, .circle):
-        circleToCircle(unsafeDowncast(first, to: CircleShape<Value>.self), unsafeDowncast(second, to: CircleShape<Value>.self), &info)
-    case (.circle, .segment):
-        circleToSegment(unsafeDowncast(first, to: CircleShape<Value>.self), unsafeDowncast(second, to: SegmentShape<Value>.self), &info)
-    case (.circle, .poly):
-        circleToPoly(unsafeDowncast(first, to: CircleShape<Value>.self), unsafeDowncast(second, to: PolyShape<Value>.self), &info)
-    case (.segment, .segment):
-        segmentToSegment(unsafeDowncast(first, to: SegmentShape<Value>.self), unsafeDowncast(second, to: SegmentShape<Value>.self), &info)
-    case (.segment, .poly):
-        segmentToPoly(unsafeDowncast(first, to: SegmentShape<Value>.self), unsafeDowncast(second, to: PolyShape<Value>.self), &info)
-    case (.poly, .poly):
-        polyToPoly(unsafeDowncast(first, to: PolyShape<Value>.self), unsafeDowncast(second, to: PolyShape<Value>.self), &info)
+    switch (info.a, info.b) {
+    case let (.circle(first), .circle(second)):
+        circleToCircle(first.takeUnretainedValue(), second.takeUnretainedValue(), &info)
+    case let (.circle(first), .segment(second)):
+        circleToSegment(first.takeUnretainedValue(), second.takeUnretainedValue(), &info)
+    case let (.circle(first), .poly(second)):
+        circleToPoly(first.takeUnretainedValue(), second.takeUnretainedValue(), &info)
+    case let (.segment(first), .segment(second)):
+        segmentToSegment(first.takeUnretainedValue(), second.takeUnretainedValue(), &info)
+    case let (.segment(first), .poly(second)):
+        segmentToPoly(first.takeUnretainedValue(), second.takeUnretainedValue(), &info)
+    case let (.poly(first), .poly(second)):
+        polyToPoly(first.takeUnretainedValue(), second.takeUnretainedValue(), &info)
     default:
         preconditionFailure("Internal error: shape kinds are not sorted.")
     }
@@ -581,10 +577,10 @@ func collide<Value: MotionFloat>(_ a: CollisionShape<Value>, _ b: CollisionShape
 
 /// The contacts of two shapes as a `ContactPointSet`, in the order asked.
 @inlinable
-func shapesCollide<Value: MotionFloat>(_ a: CollisionShape<Value>, _ b: CollisionShape<Value>) -> ContactPointSet<Value> {
+func shapesCollide<Value: MotionFloat>(_ a: ShapeHandle<Value>, _ b: ShapeHandle<Value>) -> ContactPointSet<Value> {
     let info = collide(a, b, id: 0)
     // The collision may have taken them the other way round: flip back.
-    let swapped = a !== info.a
+    let swapped = a != info.a
     var points: [ContactPoint<Value>] = []
     points.reserveCapacity(info.count)
     for i in 0..<info.count {

@@ -90,7 +90,10 @@ public final class Space<Value: MotionFloat>: PhysicsSpace {
     @usableFromInline let staticShapes: BBTree<Value>
     @usableFromInline let dynamicShapes: BBTree<Value>
 
-    @usableFromInline var constraints: [Constraint<Value>] = []
+    /// The constraints solved each step: those of bodies awake.
+    @usableFromInline var constraints: [ConstraintHandle<Value>] = []
+    /// Every constraint added, asleep or awake, each holding one retain.
+    @usableFromInline var addedConstraints: [ConstraintHandle<Value>] = []
 
     /// The arbiters solved this step.
     @usableFromInline var arbiters: [Arbiter<Value>] = []
@@ -136,13 +139,15 @@ public final class Space<Value: MotionFloat>: PhysicsSpace {
             body.sleepingRoot = nil
             body.sleepingNext = nil
             for shape in body.shapes {
-                shape.space = nil
-            }
-            for constraint in body.constraints {
-                constraint.space = nil
+                shape.handle.modify { $0.space = nil }
             }
             body.shapes = []
             body.constraints = []
+        }
+        // The retain each added constraint has been held by.
+        for constraint in addedConstraints {
+            constraint.setSpace(nil)
+            constraint.release()
         }
     }
 
@@ -219,10 +224,10 @@ public final class Space<Value: MotionFloat>: PhysicsSpace {
     // MARK: - Adding and removing
 
     @inlinable
-    func add(shape: CollisionShape<Value>) {
-        precondition(shape.space !== self, "You have already added this shape to this space. You must not add it a second time.")
-        precondition(shape.space == nil, "You have already added this shape to another space. You cannot add it to a second.")
-        let body = shape.body
+    func add<S: CollisionShape>(shape: S) where S.Value == Value {
+        precondition(shape.shapeState.space !== self, "You have already added this shape to this space. You must not add it a second time.")
+        precondition(shape.shapeState.space == nil, "You have already added this shape to another space. You cannot add it to a second.")
+        let body = shape.shapeState.body
         precondition(body.space === self, "The shape's body must be added to the space before the shape.")
         assertUnlocked()
 
@@ -230,13 +235,14 @@ public final class Space<Value: MotionFloat>: PhysicsSpace {
         if !isStatic {
             body.activate()
         }
-        body.addShape(shape)
+        // The body's list keeps the shape alive while it is in the space.
+        body.addShape(shape.reference)
 
-        shape.hashid = shapeIDCounter
+        shape.shapeState.hashid = shapeIDCounter
         shapeIDCounter += 1
-        shape.update(body.transform)
-        (isStatic ? staticShapes : dynamicShapes).insert(shape)
-        shape.space = self
+        shape.shapeState.bb = shape.cacheData(body.transform)
+        (isStatic ? staticShapes : dynamicShapes).insert(ShapeHandle(shape))
+        shape.shapeState.space = self
     }
 
     @inlinable
@@ -254,33 +260,35 @@ public final class Space<Value: MotionFloat>: PhysicsSpace {
     }
 
     @inlinable
-    func add(constraint: Constraint<Value>) {
-        precondition(constraint.space !== self, "You have already added this constraint to this space. You must not add it a second time.")
-        precondition(constraint.space == nil, "You have already added this constraint to another space. You cannot add it to a second.")
+    func add<C: Constraint>(constraint: C) where C.Value == Value {
+        precondition(constraint.constraintState.space !== self, "You have already added this constraint to this space. You must not add it a second time.")
+        precondition(constraint.constraintState.space == nil, "You have already added this constraint to another space. You cannot add it to a second.")
         assertUnlocked()
 
-        let a = constraint.bodyA
-        let b = constraint.bodyB
+        let handle = ConstraintHandle(retaining: constraint)
+        let a = handle.bodyA
+        let b = handle.bodyB
         a.activate()
         b.activate()
-        constraints.append(constraint)
-        a.constraints.append(constraint)
+        addedConstraints.append(handle)
+        constraints.append(handle)
+        a.constraints.append(handle)
         if b !== a {
-            b.constraints.append(constraint)
+            b.constraints.append(handle)
         }
-        constraint.space = self
+        constraint.constraintState.space = self
     }
 
     /// Drops the cached arbiters of `body` — only those of `shape` when it
     /// is given — running their separate callbacks when a shape is removed.
     @inlinable
-    func filterArbiters(body: Body<Value>, shape: CollisionShape<Value>?) {
+    func filterArbiters(body: Body<Value>, shape: ShapeHandle<Value>?) {
         lock()
         var removed: [ArbiterKey] = []
         for (key, arbiter) in cachedArbiters {
             // Matched on the shape, or on the body when there is none.
-            let matches = (body === arbiter.bodyA && (shape == nil || shape === arbiter.a))
-                || (body === arbiter.bodyB && (shape == nil || shape === arbiter.b))
+            let matches = (body === arbiter.bodyA && (shape == nil || shape == arbiter.a))
+                || (body === arbiter.bodyB && (shape == nil || shape == arbiter.b))
             guard matches else { continue }
 
             if shape != nil && arbiter.state != .cached {
@@ -300,23 +308,24 @@ public final class Space<Value: MotionFloat>: PhysicsSpace {
     }
 
     @inlinable
-    func remove(shape: CollisionShape<Value>) {
-        let body = shape.body
-        precondition(shape.space === self, "Cannot remove a shape that was not added to the space. (Removed twice maybe?)")
+    func remove<S: CollisionShape>(shape: S) where S.Value == Value {
+        let body = shape.shapeState.body
+        precondition(shape.shapeState.space === self, "Cannot remove a shape that was not added to the space. (Removed twice maybe?)")
         assertUnlocked()
 
+        let handle = ShapeHandle(shape)
         let isStatic = body.bodyType == .static
         if isStatic {
-            body.activateStatic(filter: shape)
+            body.activateStatic(filter: handle)
         } else {
             body.activate()
         }
 
-        body.removeShape(shape)
-        filterArbiters(body: body, shape: shape)
-        (isStatic ? staticShapes : dynamicShapes).remove(shape)
-        shape.space = nil
-        shape.hashid = 0
+        body.removeShape(handle)
+        filterArbiters(body: body, shape: handle)
+        (isStatic ? staticShapes : dynamicShapes).remove(handle)
+        shape.shapeState.space = nil
+        shape.shapeState.hashid = 0
     }
 
     @inlinable
@@ -335,16 +344,20 @@ public final class Space<Value: MotionFloat>: PhysicsSpace {
     }
 
     @inlinable
-    func remove(constraint: Constraint<Value>) {
-        precondition(constraint.space === self, "Cannot remove a constraint that was not added to the space. (Removed twice maybe?)")
+    func remove<C: Constraint>(constraint: C) where C.Value == Value {
+        precondition(constraint.constraintState.space === self, "Cannot remove a constraint that was not added to the space. (Removed twice maybe?)")
         assertUnlocked()
 
-        constraint.bodyA.activate()
-        constraint.bodyB.activate()
-        constraints.removeFirstIdentical(constraint)
-        constraint.bodyA.removeConstraint(constraint)
-        constraint.bodyB.removeConstraint(constraint)
-        constraint.space = nil
+        let object = Unmanaged.passUnretained(constraint).toOpaque()
+        guard let handle = addedConstraints.first(where: { $0.object == object }) else { return }
+        handle.bodyA.activate()
+        handle.bodyB.activate()
+        constraints.swapRemoveFirst { $0.object == object }
+        addedConstraints.swapRemoveFirst { $0.object == object }
+        handle.bodyA.removeConstraint(handle)
+        handle.bodyB.removeConstraint(handle)
+        constraint.constraintState.space = nil
+        handle.release()
     }
 
     // MARK: - Iteration
@@ -365,18 +378,18 @@ public final class Space<Value: MotionFloat>: PhysicsSpace {
     }
 
     @inlinable
-    func eachShape(_ body: (CollisionShape<Value>) -> Void) {
+    func eachShape(_ body: (ShapeReference<Value>) -> Void) {
         lock()
-        dynamicShapes.forEach(body)
-        staticShapes.forEach(body)
+        dynamicShapes.forEach { body($0.reference) }
+        staticShapes.forEach { body($0.reference) }
         unlock(runPostStep: true)
     }
 
     @inlinable
-    func eachConstraint(_ body: (Constraint<Value>) -> Void) {
+    func eachConstraint(_ body: (ConstraintReference<Value>) -> Void) {
         lock()
-        for constraint in constraints {
-            body(constraint)
+        for constraint in addedConstraints {
+            body(ConstraintReference(constraint))
         }
         unlock(runPostStep: true)
     }
@@ -391,7 +404,7 @@ public final class Space<Value: MotionFloat>: PhysicsSpace {
     }
 
     @inlinable
-    func reindex(shape: CollisionShape<Value>) {
+    func reindex(shape: ShapeHandle<Value>) {
         precondition(locked == 0, "You cannot manually reindex objects while the space is locked. Wait until the current query or step is complete.")
         shape.cacheBB()
         // In whichever tree it is in.
@@ -402,7 +415,7 @@ public final class Space<Value: MotionFloat>: PhysicsSpace {
     @inlinable
     func reindexShapes(for body: Body<Value>) {
         for shape in body.shapes {
-            reindex(shape: shape)
+            reindex(shape: shape.handle)
         }
     }
 }

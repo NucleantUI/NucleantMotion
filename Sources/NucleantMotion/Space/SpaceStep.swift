@@ -9,7 +9,7 @@ extension Space {
 
     /// Takes an arbiter out of the pool, for a pair just found touching.
     @inlinable
-    func arbiterFromPool(_ a: CollisionShape<Value>, _ b: CollisionShape<Value>) -> Arbiter<Value> {
+    func arbiterFromPool(_ a: ShapeHandle<Value>, _ b: ShapeHandle<Value>) -> Arbiter<Value> {
         if let arbiter = pooledArbiters.popLast() {
             arbiter.reset(a, b, handler: defaultHandler)
             return arbiter
@@ -31,7 +31,7 @@ extension Space {
 
     /// Whether a pair the broad phase found can be ruled out at once.
     @inlinable
-    func rejects(_ a: CollisionShape<Value>, _ b: CollisionShape<Value>) -> Bool {
+    func rejects(_ a: ShapeHandle<Value>, _ b: ShapeHandle<Value>) -> Bool {
         // Boxes apart, the same body, filtered out, or a joint between them.
         !a.bb.intersects(b.bb)
             || a.body === b.body
@@ -42,7 +42,7 @@ extension Space {
     /// The narrow phase for a pair the broad phase found, with its GJK id;
     /// gives back the new id.
     @inlinable
-    func collideShapes(_ a: CollisionShape<Value>, _ b: CollisionShape<Value>, id: UInt32) -> UInt32 {
+    func collideShapes(_ a: ShapeHandle<Value>, _ b: ShapeHandle<Value>, id: UInt32) -> UInt32 {
         if rejects(a, b) { return id }
 
         var info = collide(a, b, id: id)
@@ -183,7 +183,7 @@ extension Space {
                 arbiter.preStep(dt: dt, slop: slop, bias: biasCoefficient)
             }
             for constraint in constraints {
-                constraint.preSolve?(constraint, self)
+                constraint.preSolve?(self)
                 constraint.preStep(dt: dt)
             }
 
@@ -219,7 +219,7 @@ extension Space {
 
             // Post-solve callbacks.
             for constraint in constraints {
-                constraint.postSolve?(constraint, self)
+                constraint.postSolve?(self)
             }
             for arbiter in arbiters {
                 arbiter.handler.postSolve(arbiter, self)

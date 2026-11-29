@@ -69,13 +69,27 @@ let position = box.position, angle = box.angle   // or box.transform, to draw wi
 - **Geometry**: moments and areas of circles, segments, polygons and boxes,
   centroids, convex hulls.
 
-## Classes of your own
+## Protocols, not class hierarchies
 
 What a body, shape, constraint or space can do is a protocol:
-`PhysicsBody`, `PhysicsShape`, `PhysicsConstraint`, `PhysicsSpace`. The
-library's own classes conform as themselves. Your class conforms by holding
-one as its `base`, and then has the whole API and can be added to a space as
-it is:
+`PhysicsBody`, `PhysicsShape`, `PhysicsConstraint`, `PhysicsSpace`. Shapes
+and joints are protocols themselves: `CollisionShape`, which `CircleShape`,
+`SegmentShape` and `PolyShape` conform to, and `Constraint`, which every
+joint conforms to. Each is a final class, and none inherits from another.
+
+A query, an arbiter or a body hands a shape back as a `ShapeReference`:
+`.circle`, `.segment` or `.poly`, to switch on. A body's constraints come back
+as `ConstraintReference`s, which `as(PinJoint<Double>.self)` turns back into
+the joint itself.
+
+A kind of joint of your own conforms to `Constraint` with its state and its
+three solver steps, and the space solves it like the others.
+
+## Classes of your own
+
+The library's own classes are their own `base`. Your class conforms by
+holding one as its `base`, and then has the whole API and can be added to a
+space as it is:
 
 ```swift
 final class Crate: PhysicsBody {

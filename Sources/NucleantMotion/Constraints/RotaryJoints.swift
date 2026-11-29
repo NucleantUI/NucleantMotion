@@ -8,7 +8,8 @@
 
 /// Keeps body B's angle relative to body A's between `min` and `max`
 /// radians.
-public final class RotaryLimitJoint<Value: MotionFloat>: Constraint<Value> {
+public final class RotaryLimitJoint<Value: MotionFloat>: Constraint {
+    public var constraintState: ConstraintState<Value>
     @usableFromInline var minValue: Value
     @usableFromInline var maxValue: Value
     @usableFromInline var iSum: Value = 0
@@ -20,7 +21,7 @@ public final class RotaryLimitJoint<Value: MotionFloat>: Constraint<Value> {
     where A.Value == Value, B.Value == Value {
         minValue = min
         maxValue = max
-        super.init(a.base, b.base)
+        constraintState = ConstraintState(a, b)
     }
 
     @inlinable
@@ -36,7 +37,7 @@ public final class RotaryLimitJoint<Value: MotionFloat>: Constraint<Value> {
     }
 
     @inlinable
-    override func preStep(dt: Value) {
+    public func preStep(dt: Value) {
         let a = bodyA
         let b = bodyB
 
@@ -57,14 +58,14 @@ public final class RotaryLimitJoint<Value: MotionFloat>: Constraint<Value> {
     }
 
     @inlinable
-    override func applyCachedImpulse(_ dtCoefficient: Value) {
+    public func applyCachedImpulse(_ dtCoefficient: Value) {
         let j = jAcc * dtCoefficient
         bodyA.w -= j * bodyA.iInv
         bodyB.w += j * bodyB.iInv
     }
 
     @inlinable
-    override func applyImpulse(dt: Value) {
+    public func applyImpulse(dt: Value) {
         // Not at a limit: nothing to do.
         if bias == 0 { return }
         let a = bodyA
@@ -87,12 +88,13 @@ public final class RotaryLimitJoint<Value: MotionFloat>: Constraint<Value> {
     }
 
     @inlinable
-    override var impulse: Value { Swift.abs(jAcc) }
+    public var accumulatedImpulse: Value { Swift.abs(jAcc) }
 }
 
 /// Lets body B turn relative to body A one way only, in clicks of
 /// `ratchet` radians, like a socket wrench.
-public final class RatchetJoint<Value: MotionFloat>: Constraint<Value> {
+public final class RatchetJoint<Value: MotionFloat>: Constraint {
+    public var constraintState: ConstraintState<Value>
     @usableFromInline var angleValue: Value
     @usableFromInline var phaseValue: Value
     @usableFromInline var ratchetValue: Value
@@ -108,7 +110,7 @@ public final class RatchetJoint<Value: MotionFloat>: Constraint<Value> {
         phaseValue = phase
         ratchetValue = ratchet
         angleValue = b.base.a - a.base.a
-        super.init(a.base, b.base)
+        constraintState = ConstraintState(a, b)
     }
 
     /// The relative angle it holds at now.
@@ -131,7 +133,7 @@ public final class RatchetJoint<Value: MotionFloat>: Constraint<Value> {
     }
 
     @inlinable
-    override func preStep(dt: Value) {
+    public func preStep(dt: Value) {
         let a = bodyA
         let b = bodyB
 
@@ -154,14 +156,14 @@ public final class RatchetJoint<Value: MotionFloat>: Constraint<Value> {
     }
 
     @inlinable
-    override func applyCachedImpulse(_ dtCoefficient: Value) {
+    public func applyCachedImpulse(_ dtCoefficient: Value) {
         let j = jAcc * dtCoefficient
         bodyA.w -= j * bodyA.iInv
         bodyB.w += j * bodyB.iInv
     }
 
     @inlinable
-    override func applyImpulse(dt: Value) {
+    public func applyImpulse(dt: Value) {
         if bias == 0 { return }
         let a = bodyA
         let b = bodyB
@@ -180,11 +182,12 @@ public final class RatchetJoint<Value: MotionFloat>: Constraint<Value> {
     }
 
     @inlinable
-    override var impulse: Value { Swift.abs(jAcc) }
+    public var accumulatedImpulse: Value { Swift.abs(jAcc) }
 }
 
 /// Keeps the two bodies' angular velocities at a fixed ratio, like gears.
-public final class GearJoint<Value: MotionFloat>: Constraint<Value> {
+public final class GearJoint<Value: MotionFloat>: Constraint {
+    public var constraintState: ConstraintState<Value>
     @usableFromInline var phaseValue: Value
     @usableFromInline var ratioValue: Value
     @usableFromInline var ratioInverse: Value
@@ -200,7 +203,7 @@ public final class GearJoint<Value: MotionFloat>: Constraint<Value> {
         phaseValue = phase
         ratioValue = ratio
         ratioInverse = 1 / ratio
-        super.init(a.base, b.base)
+        constraintState = ConstraintState(a, b)
     }
 
     @inlinable
@@ -220,7 +223,7 @@ public final class GearJoint<Value: MotionFloat>: Constraint<Value> {
     }
 
     @inlinable
-    override func preStep(dt: Value) {
+    public func preStep(dt: Value) {
         let a = bodyA
         let b = bodyB
 
@@ -230,14 +233,14 @@ public final class GearJoint<Value: MotionFloat>: Constraint<Value> {
     }
 
     @inlinable
-    override func applyCachedImpulse(_ dtCoefficient: Value) {
+    public func applyCachedImpulse(_ dtCoefficient: Value) {
         let j = jAcc * dtCoefficient
         bodyA.w -= j * bodyA.iInv * ratioInverse
         bodyB.w += j * bodyB.iInv
     }
 
     @inlinable
-    override func applyImpulse(dt: Value) {
+    public func applyImpulse(dt: Value) {
         let a = bodyA
         let b = bodyB
 
@@ -254,12 +257,13 @@ public final class GearJoint<Value: MotionFloat>: Constraint<Value> {
     }
 
     @inlinable
-    override var impulse: Value { Swift.abs(jAcc) }
+    public var accumulatedImpulse: Value { Swift.abs(jAcc) }
 }
 
 /// Turns body B relative to body A at a constant rate, with as much torque
 /// as `maxForce` allows.
-public final class SimpleMotor<Value: MotionFloat>: Constraint<Value> {
+public final class SimpleMotor<Value: MotionFloat>: Constraint {
+    public var constraintState: ConstraintState<Value>
     @usableFromInline var rateValue: Value
     @usableFromInline var iSum: Value = 0
     @usableFromInline var jAcc: Value = 0
@@ -269,7 +273,7 @@ public final class SimpleMotor<Value: MotionFloat>: Constraint<Value> {
     public init<A: PhysicsBody, B: PhysicsBody>(_ a: A, _ b: B, rate: Value)
     where A.Value == Value, B.Value == Value {
         rateValue = rate
-        super.init(a.base, b.base)
+        constraintState = ConstraintState(a, b)
     }
 
     @inlinable
@@ -279,19 +283,19 @@ public final class SimpleMotor<Value: MotionFloat>: Constraint<Value> {
     }
 
     @inlinable
-    override func preStep(dt: Value) {
+    public func preStep(dt: Value) {
         iSum = 1 / (bodyA.iInv + bodyB.iInv)
     }
 
     @inlinable
-    override func applyCachedImpulse(_ dtCoefficient: Value) {
+    public func applyCachedImpulse(_ dtCoefficient: Value) {
         let j = jAcc * dtCoefficient
         bodyA.w -= j * bodyA.iInv
         bodyB.w += j * bodyB.iInv
     }
 
     @inlinable
-    override func applyImpulse(dt: Value) {
+    public func applyImpulse(dt: Value) {
         let a = bodyA
         let b = bodyB
 
@@ -308,5 +312,5 @@ public final class SimpleMotor<Value: MotionFloat>: Constraint<Value> {
     }
 
     @inlinable
-    override var impulse: Value { Swift.abs(jAcc) }
+    public var accumulatedImpulse: Value { Swift.abs(jAcc) }
 }

@@ -21,7 +21,8 @@ struct SplittingPlane<Value: MotionFloat> {
 ///
 /// The vertices given are made into their convex hull, so their order does
 /// not matter; a concave outline needs several polygons.
-public final class PolyShape<Value: MotionFloat>: CollisionShape<Value> {
+public final class PolyShape<Value: MotionFloat>: CollisionShape {
+    public var shapeState: ShapeState<Value>
     @usableFromInline var r: Value
     /// The edges in world coordinates, as of the last cache.
     @usableFromInline var planes: [SplittingPlane<Value>]
@@ -46,7 +47,7 @@ public final class PolyShape<Value: MotionFloat>: CollisionShape<Value> {
         r = radius
         localPlanes = PolyShape.planes(for: vertices)
         planes = localPlanes
-        super.init(kind: .poly, body: body.base, massInfo: PolyShape.massInfo(mass: 0, vertices: vertices, radius: radius))
+        shapeState = ShapeState(body: body.base, massInfo: PolyShape.massInfo(mass: 0, vertices: vertices, radius: radius))
     }
 
     /// A box `width` by `height` centered on the body's origin.
@@ -90,6 +91,9 @@ public final class PolyShape<Value: MotionFloat>: CollisionShape<Value> {
         )
     }
 
+    @inlinable
+    public var reference: ShapeReference<Value> { .poly(self) }
+
     /// How many vertices it has.
     @inlinable
     public var count: Int { localPlanes.count }
@@ -128,11 +132,11 @@ public final class PolyShape<Value: MotionFloat>: CollisionShape<Value> {
     public func setHullVertices(_ vertices: [SIMD2<Value>]) {
         localPlanes = PolyShape.planes(for: vertices)
         planes = localPlanes
-        setMassInfo(PolyShape.massInfo(mass: massInfo.m, vertices: vertices, radius: r))
+        setMassInfo(PolyShape.massInfo(mass: shapeState.massInfo.m, vertices: vertices, radius: r))
     }
 
     @inlinable
-    override func cacheData(_ transform: Transform2D<Value>) -> BoundingBox<Value> {
+    public func cacheData(_ transform: Transform2D<Value>) -> BoundingBox<Value> {
         var lower = SIMD2<Value>(repeating: .infinity)
         var upper = SIMD2<Value>(repeating: -.infinity)
         let count = localPlanes.count
@@ -151,7 +155,7 @@ public final class PolyShape<Value: MotionFloat>: CollisionShape<Value> {
     }
 
     @inlinable
-    override func nearestPoint(to point: SIMD2<Value>) -> PointQueryInfo<Value> {
+    public func nearestPoint(to point: SIMD2<Value>) -> PointQueryInfo<Value> {
         let count = planes.count
         var minDistance = Value.infinity
         var closestPoint = SIMD2<Value>.zero
@@ -175,7 +179,7 @@ public final class PolyShape<Value: MotionFloat>: CollisionShape<Value> {
         let distance = outside ? minDistance : -minDistance
         let g = (point - closestPoint) * (1 / distance)
         return PointQueryInfo(
-            shape: self,
+            shape: .poly(self),
             point: closestPoint + g * r,
             distance: distance - r,
             // The closest edge's normal, when the point is right on it.
@@ -184,7 +188,8 @@ public final class PolyShape<Value: MotionFloat>: CollisionShape<Value> {
     }
 
     @inlinable
-    override func segmentHit(from a: SIMD2<Value>, to b: SIMD2<Value>, radius r2: Value, into info: inout SegmentQueryInfo<Value>) {
+    public func segmentHit(from a: SIMD2<Value>, to b: SIMD2<Value>, radius r2: Value) -> SegmentQueryInfo<Value>? {
+        var info = SegmentQueryInfo<Value>.miss(at: b)
         let count = planes.count
         let rsum = r + r2
         planes.withUnsafeBufferPointer { planes in
@@ -204,7 +209,7 @@ public final class PolyShape<Value: MotionFloat>: CollisionShape<Value> {
                 let dtMin = n.cross(planes[(i - 1 + count) % count].v0)
                 let dtMax = n.cross(planes[i].v0)
                 if dtMin <= dt && dt <= dtMax {
-                    info.shape = self
+                    info.shape = .poly(self)
                     info.point = a.lerp(to: b, t) - n * r2
                     info.normal = n
                     info.alpha = t
@@ -214,13 +219,14 @@ public final class PolyShape<Value: MotionFloat>: CollisionShape<Value> {
             // The rounded corners too.
             if rsum > 0 {
                 for i in 0..<count {
-                    var circleInfo = SegmentQueryInfo<Value>(shape: nil, point: b, normal: .zero, alpha: 1)
-                    circleSegmentQuery(self, planes[i].v0, r, a, b, r2, &circleInfo)
+                    var circleInfo = SegmentQueryInfo<Value>.miss(at: b)
+                    circleSegmentQuery(.poly(self), planes[i].v0, r, a, b, r2, &circleInfo)
                     if circleInfo.alpha < info.alpha {
                         info = circleInfo
                     }
                 }
             }
         }
+        return info.shape == nil ? nil : info
     }
 }

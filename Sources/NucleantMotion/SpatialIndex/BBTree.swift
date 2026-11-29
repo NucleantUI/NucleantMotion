@@ -22,7 +22,7 @@
 @usableFromInline
 final class BBTreeNode<Value: MotionFloat> {
     /// The shape of a leaf; nil for an inner node.
-    @usableFromInline var obj: CollisionShape<Value>?
+    @usableFromInline var obj: ShapeHandle<Value>?
     @usableFromInline var bb: BoundingBox<Value>
     /// The parent; in the pool, the next pooled node.
     @usableFromInline unowned(unsafe) var parent: BBTreeNode?
@@ -97,7 +97,7 @@ final class BBTree<Value: MotionFloat> {
     @usableFromInline typealias Thread = BBTreeThread<Value>
     /// What the narrow phase is handed: two shapes and their pair's GJK id,
     /// giving back the new id.
-    @usableFromInline typealias Collide = (CollisionShape<Value>, CollisionShape<Value>, UInt32) -> UInt32
+    @usableFromInline typealias Collide = (ShapeHandle<Value>, ShapeHandle<Value>, UInt32) -> UInt32
 
     /// Whether leaves grow toward where their body is heading: the moving
     /// shapes' tree.
@@ -134,7 +134,7 @@ final class BBTree<Value: MotionFloat> {
     /// The box a leaf for `shape` gets: its own, grown when the tree uses
     /// velocity.
     @inlinable
-    func leafBB(_ shape: CollisionShape<Value>) -> BoundingBox<Value> {
+    func leafBB(_ shape: ShapeHandle<Value>) -> BoundingBox<Value> {
         let bb = shape.bb
         guard usesVelocity else { return bb }
         let coefficient: Value = 0.1
@@ -331,7 +331,7 @@ final class BBTree<Value: MotionFloat> {
     }
 
     @inlinable
-    func subtreeQuery(_ subtree: Node, _ bb: BoundingBox<Value>, _ body: (CollisionShape<Value>) -> Void) {
+    func subtreeQuery(_ subtree: Node, _ bb: BoundingBox<Value>, _ body: (ShapeHandle<Value>) -> Void) {
         guard subtree.bb.intersects(bb) else { return }
         if let obj = subtree.obj {
             body(obj)
@@ -344,7 +344,7 @@ final class BBTree<Value: MotionFloat> {
     @inlinable
     func subtreeSegmentQuery(
         _ subtree: Node, _ a: SIMD2<Value>, _ b: SIMD2<Value>, _ tExit: Value,
-        _ body: (CollisionShape<Value>) -> Value
+        _ body: (ShapeHandle<Value>) -> Value
     ) -> Value {
         if let obj = subtree.obj {
             return body(obj)
@@ -447,7 +447,7 @@ final class BBTree<Value: MotionFloat> {
     // MARK: - Leaves
 
     @inlinable
-    func makeLeaf(_ shape: CollisionShape<Value>) -> Node {
+    func makeLeaf(_ shape: ShapeHandle<Value>) -> Node {
         let node = nodeFromPool()
         node.obj = shape
         node.bb = leafBB(shape)
@@ -487,19 +487,19 @@ final class BBTree<Value: MotionFloat> {
     var count: Int { leafList.count }
 
     @inlinable
-    func forEach(_ body: (CollisionShape<Value>) -> Void) {
+    func forEach(_ body: (ShapeHandle<Value>) -> Void) {
         for leaf in leafList {
             body(leaf.obj!)
         }
     }
 
     @inlinable
-    func contains(_ shape: CollisionShape<Value>) -> Bool {
+    func contains(_ shape: ShapeHandle<Value>) -> Bool {
         leaves[shape.hashid] != nil
     }
 
     @inlinable
-    func insert(_ shape: CollisionShape<Value>) {
+    func insert(_ shape: ShapeHandle<Value>) {
         let leaf = makeLeaf(shape)
         leaves[shape.hashid] = leaf
         leaf.leafIndex = leafList.count
@@ -512,7 +512,7 @@ final class BBTree<Value: MotionFloat> {
     }
 
     @inlinable
-    func remove(_ shape: CollisionShape<Value>) {
+    func remove(_ shape: ShapeHandle<Value>) {
         guard let leaf = leaves.removeValue(forKey: shape.hashid) else { return }
         let index = leaf.leafIndex
         let last = leafList.count - 1
@@ -548,7 +548,7 @@ final class BBTree<Value: MotionFloat> {
     }
 
     @inlinable
-    func reindex(_ shape: CollisionShape<Value>) {
+    func reindex(_ shape: ShapeHandle<Value>) {
         guard let leaf = leaves[shape.hashid] else { return }
         if update(leaf) {
             addPairs(leaf)
@@ -558,7 +558,7 @@ final class BBTree<Value: MotionFloat> {
 
     /// Calls `body` with every shape whose leaf box overlaps `bb`.
     @inlinable
-    func query(_ bb: BoundingBox<Value>, _ body: (CollisionShape<Value>) -> Void) {
+    func query(_ bb: BoundingBox<Value>, _ body: (ShapeHandle<Value>) -> Void) {
         if let root {
             subtreeQuery(root, bb, body)
         }
@@ -568,7 +568,7 @@ final class BBTree<Value: MotionFloat> {
     /// reaches before `tExit`, nearest first; `body` gives back how far
     /// the search still needs to go.
     @inlinable
-    func segmentQuery(_ a: SIMD2<Value>, _ b: SIMD2<Value>, tExit: Value, _ body: (CollisionShape<Value>) -> Value) {
+    func segmentQuery(_ a: SIMD2<Value>, _ b: SIMD2<Value>, tExit: Value, _ body: (ShapeHandle<Value>) -> Value) {
         if let root {
             _ = subtreeSegmentQuery(root, a, b, tExit, body)
         }

@@ -67,11 +67,11 @@ public final class Body<Value: MotionFloat>: PhysicsBody {
 
     @usableFromInline weak var space: Space<Value>?
     /// The shapes on it that are in its space.
-    @usableFromInline var shapes: [CollisionShape<Value>] = []
+    @usableFromInline var shapes: [ShapeReference<Value>] = []
     /// The head of the contact graph's list of arbiters touching it.
     @usableFromInline var arbiterList: Arbiter<Value>?
     /// The constraints on it that are in its space.
-    @usableFromInline var constraints: [Constraint<Value>] = []
+    @usableFromInline var constraints: [ConstraintHandle<Value>] = []
 
     /// The first body of the sleeping (or being found) component it is in.
     @usableFromInline weak var sleepingRoot: Body?
@@ -157,8 +157,8 @@ public final class Body<Value: MotionFloat>: PhysicsBody {
             let fromIndex = fromStatic ? space.staticShapes : space.dynamicShapes
             let toIndex = toStatic ? space.staticShapes : space.dynamicShapes
             for shape in shapes {
-                fromIndex.remove(shape)
-                toIndex.insert(shape)
+                fromIndex.remove(shape.handle)
+                toIndex.insert(shape.handle)
             }
         }
     }
@@ -199,7 +199,7 @@ public final class Body<Value: MotionFloat>: PhysicsBody {
         let position = origin
 
         for shape in shapes {
-            let info = shape.massInfo
+            let info = shape.handle.massInfo
             let mass = info.m
             if mass > 0 {
                 let sum = m + mass
@@ -307,24 +307,26 @@ public final class Body<Value: MotionFloat>: PhysicsBody {
     // MARK: - Lists
 
     @inlinable
-    func addShape(_ shape: CollisionShape<Value>) {
+    func addShape(_ shape: ShapeReference<Value>) {
         shapes.append(shape)
-        if shape.massInfo.m > 0 {
+        if shape.handle.massInfo.m > 0 {
             accumulateMassFromShapes()
         }
     }
 
     @inlinable
-    func removeShape(_ shape: CollisionShape<Value>) {
-        shapes.removeFirstIdentical(shape)
-        if bodyType == .dynamic && shape.massInfo.m > 0 {
+    func removeShape(_ shape: ShapeHandle<Value>) {
+        // Read before the list lets go of it.
+        let hadMass = shape.massInfo.m > 0
+        shapes.swapRemoveFirst { $0.handle == shape }
+        if bodyType == .dynamic && hadMass {
             accumulateMassFromShapes()
         }
     }
 
     @inlinable
-    func removeConstraint(_ constraint: Constraint<Value>) {
-        constraints.removeFirstIdentical(constraint)
+    func removeConstraint(_ constraint: ConstraintHandle<Value>) {
+        constraints.swapRemoveFirst { $0.object == constraint.object }
     }
 
     /// The arbiter after `arbiter` in this body's list.

@@ -164,6 +164,21 @@ extension PhysicsSpace {
         base.remove(shape: shape.base)
     }
 
+    /// Removes `shape`, as a query or an arbiter handed it over.
+    @inlinable
+    public func remove(_ shape: ShapeReference<Value>) {
+        switch shape {
+        case .circle(let circle): base.remove(shape: circle)
+        case .segment(let segment): base.remove(shape: segment)
+        case .poly(let poly): base.remove(shape: poly)
+        }
+    }
+
+    @inlinable
+    public func contains(_ shape: ShapeReference<Value>) -> Bool {
+        shape.state.space === base
+    }
+
     @inlinable
     public func remove<C: PhysicsConstraint>(_ constraint: C) where C.Value == Value {
         base.remove(constraint: constraint.base)
@@ -176,12 +191,12 @@ extension PhysicsSpace {
 
     @inlinable
     public func contains<S: PhysicsShape>(_ shape: S) -> Bool where S.Value == Value {
-        shape.base.space === base
+        shape.base.shapeState.space === base
     }
 
     @inlinable
     public func contains<C: PhysicsConstraint>(_ constraint: C) -> Bool where C.Value == Value {
-        constraint.base.space === base
+        constraint.base.constraintState.space === base
     }
 
     // MARK: - Post-step callbacks
@@ -283,7 +298,7 @@ extension PhysicsSpace {
 
     /// Calls `body` with each shape whose bounding box overlaps `box`.
     @inlinable
-    public func boundingBoxQuery(_ box: BoundingBox<Value>, filter: ShapeFilter = .all, _ body: (CollisionShape<Value>) -> Void) {
+    public func boundingBoxQuery(_ box: BoundingBox<Value>, filter: ShapeFilter = .all, _ body: (ShapeReference<Value>) -> Void) {
         base.boundingBoxQuery(box, filter: filter, body)
     }
 
@@ -293,9 +308,9 @@ extension PhysicsSpace {
     @inlinable
     @discardableResult
     public func shapeQuery<S: PhysicsShape>(
-        _ shape: S, _ body: (CollisionShape<Value>, ContactPointSet<Value>) -> Void = { _, _ in }
+        _ shape: S, _ body: (ShapeReference<Value>, ContactPointSet<Value>) -> Void = { _, _ in }
     ) -> Bool where S.Value == Value {
-        base.shapeQuery(shape.base, body)
+        base.shapeQuery(ShapeHandle(shape.base), body)
     }
 
     // MARK: - Iteration
@@ -308,13 +323,13 @@ extension PhysicsSpace {
 
     /// Calls `body` with every shape.
     @inlinable
-    public func forEachShape(_ body: (CollisionShape<Value>) -> Void) {
+    public func forEachShape(_ body: (ShapeReference<Value>) -> Void) {
         base.eachShape(body)
     }
 
     /// Calls `body` with every constraint.
     @inlinable
-    public func forEachConstraint(_ body: (Constraint<Value>) -> Void) {
+    public func forEachConstraint(_ body: (ConstraintReference<Value>) -> Void) {
         base.eachConstraint(body)
     }
 
@@ -331,7 +346,7 @@ extension PhysicsSpace {
     /// find it there before the next step.
     @inlinable
     public func reindex<S: PhysicsShape>(_ shape: S) where S.Value == Value {
-        base.reindex(shape: shape.base)
+        base.reindex(shape: ShapeHandle(shape.base))
     }
 
     /// Updates every shape of `body` in the spatial index.

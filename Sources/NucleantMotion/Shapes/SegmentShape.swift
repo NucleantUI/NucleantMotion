@@ -9,7 +9,8 @@
 /// Segments joined end to end can be told about their neighbors
 /// (`setNeighbors(previous:next:)`), so a shape sliding along them does not
 /// catch on the joins.
-public final class SegmentShape<Value: MotionFloat>: CollisionShape<Value> {
+public final class SegmentShape<Value: MotionFloat>: CollisionShape {
+    public var shapeState: ShapeState<Value>
     /// The ends and the normal, in body coordinates, and in world coordinates
     /// as of the last cache.
     @usableFromInline var a: SIMD2<Value>
@@ -31,7 +32,7 @@ public final class SegmentShape<Value: MotionFloat>: CollisionShape<Value> {
         self.b = b
         self.n = (b - a).normalized.rperp
         self.r = radius
-        super.init(kind: .segment, body: body.base, massInfo: SegmentShape.massInfo(mass: 0, a: a, b: b, radius: radius))
+        shapeState = ShapeState(body: body.base, massInfo: SegmentShape.massInfo(mass: 0, a: a, b: b, radius: radius))
     }
 
     @inlinable
@@ -45,6 +46,9 @@ public final class SegmentShape<Value: MotionFloat>: CollisionShape<Value> {
         )
     }
 
+    @inlinable
+    public var reference: ShapeReference<Value> { .segment(self) }
+
     /// The first end, in body coordinates.
     @inlinable
     public var start: SIMD2<Value> { a }
@@ -53,7 +57,8 @@ public final class SegmentShape<Value: MotionFloat>: CollisionShape<Value> {
     @inlinable
     public var end: SIMD2<Value> { b }
 
-    /// Its normal, in body coordinates: the side facing right of `start`→`end`.
+    /// Its normal, in body coordinates: `start`→`end` turned a quarter
+    /// clockwise (y up).
     @inlinable
     public var normal: SIMD2<Value> { n }
 
@@ -63,7 +68,7 @@ public final class SegmentShape<Value: MotionFloat>: CollisionShape<Value> {
         get { r }
         set {
             r = newValue
-            setMassInfo(SegmentShape.massInfo(mass: massInfo.m, a: a, b: b, radius: r))
+            setMassInfo(SegmentShape.massInfo(mass: shapeState.massInfo.m, a: a, b: b, radius: r))
         }
     }
 
@@ -81,7 +86,7 @@ public final class SegmentShape<Value: MotionFloat>: CollisionShape<Value> {
         a = start
         b = end
         n = (end - start).normalized.rperp
-        setMassInfo(SegmentShape.massInfo(mass: massInfo.m, a: a, b: b, radius: r))
+        setMassInfo(SegmentShape.massInfo(mass: shapeState.massInfo.m, a: a, b: b, radius: r))
     }
 
     /// The far ends of the segments joined to this one's start and end, in
@@ -93,7 +98,7 @@ public final class SegmentShape<Value: MotionFloat>: CollisionShape<Value> {
     }
 
     @inlinable
-    override func cacheData(_ transform: Transform2D<Value>) -> BoundingBox<Value> {
+    public func cacheData(_ transform: Transform2D<Value>) -> BoundingBox<Value> {
         ta = transform.transformPoint(a)
         tb = transform.transformPoint(b)
         tn = transform.transformVector(n)
@@ -102,13 +107,13 @@ public final class SegmentShape<Value: MotionFloat>: CollisionShape<Value> {
     }
 
     @inlinable
-    override func nearestPoint(to point: SIMD2<Value>) -> PointQueryInfo<Value> {
+    public func nearestPoint(to point: SIMD2<Value>) -> PointQueryInfo<Value> {
         let closest = closestPointOnSegment(point, ta, tb)
         let delta = point - closest
         let d = delta.length
         let g = delta * (1 / d)
         return PointQueryInfo(
-            shape: self,
+            shape: .segment(self),
             point: d != 0 ? closest + g * r : closest,
             distance: d - r,
             // The normal, when the point is right on the segment.
@@ -117,7 +122,8 @@ public final class SegmentShape<Value: MotionFloat>: CollisionShape<Value> {
     }
 
     @inlinable
-    override func segmentHit(from qa: SIMD2<Value>, to qb: SIMD2<Value>, radius r2: Value, into info: inout SegmentQueryInfo<Value>) {
+    public func segmentHit(from qa: SIMD2<Value>, to qb: SIMD2<Value>, radius r2: Value) -> SegmentQueryInfo<Value>? {
+        var info = SegmentQueryInfo<Value>.miss(at: qb)
         let n = tn
         let d = (ta - qa).dot(n)
         let r = self.r + r2
@@ -136,17 +142,18 @@ public final class SegmentShape<Value: MotionFloat>: CollisionShape<Value> {
             let bd = delta.dot(n) - dOffset
             if ad * bd < 0 {
                 let t = ad / (ad - bd)
-                info.shape = self
+                info.shape = .segment(self)
                 info.point = qa.lerp(to: qb, t) - flippedN * r2
                 info.normal = flippedN
                 info.alpha = t
             }
         } else if r != 0 {
-            var info1 = SegmentQueryInfo<Value>(shape: nil, point: qb, normal: .zero, alpha: 1)
-            var info2 = SegmentQueryInfo<Value>(shape: nil, point: qb, normal: .zero, alpha: 1)
-            circleSegmentQuery(self, ta, self.r, qa, qb, r2, &info1)
-            circleSegmentQuery(self, tb, self.r, qa, qb, r2, &info2)
+            var info1 = SegmentQueryInfo<Value>.miss(at: qb)
+            var info2 = SegmentQueryInfo<Value>.miss(at: qb)
+            circleSegmentQuery(.segment(self), ta, self.r, qa, qb, r2, &info1)
+            circleSegmentQuery(.segment(self), tb, self.r, qa, qb, r2, &info2)
             info = info1.alpha < info2.alpha ? info1 : info2
         }
+        return info.shape == nil ? nil : info
     }
 }

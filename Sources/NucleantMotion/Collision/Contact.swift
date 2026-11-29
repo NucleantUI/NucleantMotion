@@ -69,8 +69,8 @@ let maxContactsPerArbiter = 2
 /// contacts.
 @usableFromInline
 struct CollisionInfo<Value: MotionFloat> {
-    @usableFromInline unowned(unsafe) var a: CollisionShape<Value>
-    @usableFromInline unowned(unsafe) var b: CollisionShape<Value>
+    @usableFromInline var a: ShapeHandle<Value>
+    @usableFromInline var b: ShapeHandle<Value>
     /// The features GJK ended on, to start from in the next step.
     @usableFromInline var id: UInt32
     @usableFromInline var n: SIMD2<Value> = .zero
@@ -78,7 +78,7 @@ struct CollisionInfo<Value: MotionFloat> {
     @usableFromInline var contacts = ContactPair<Value>()
 
     @inlinable
-    init(a: CollisionShape<Value>, b: CollisionShape<Value>, id: UInt32) {
+    init(a: ShapeHandle<Value>, b: ShapeHandle<Value>, id: UInt32) {
         self.a = a
         self.b = b
         self.id = id
